@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang=zh-CN>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>MineAgent · 生存记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 "Microsoft YaHei",sans-serif;background:#f3f3ea;color:#162f2d}
+main{max-width:1140px;margin:auto;padding:4vw 3vw}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4.2vw,44px);letter-spacing:-1px;font-weight:750}h2{font-size:19px;margin-bottom:10px}
+small,.muted{color:#5f716e}b.mono,.mono,output{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+.eyebrow{letter-spacing:.2em;font-size:12px;font-weight:bold;color:#2d7357}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0 14px;gap:10px}.card,section{border:1px solid #dce1d8;background:white;border-radius:12px;padding:18px}
+.card b{display:block;font-size:25px;margin:5px 0}.card:first-child{color:#fff;background:#164338}.card:first-child small{color:#b6d3c7}
+.body{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:14px}canvas{width:100%;display:block;border-radius:9px;background:#f4f8f4}
+button,select{font:inherit;color:inherit;background:#fff;border:1px solid #c9d5cc;padding:8px 12px;border-radius:8px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#e0f0e6;border-color:#548d77}
+#list{display:flex;flex-direction:column;gap:6px;max-height:473px;overflow-y:auto}
+#list button{text-align:left;display:flex;gap:8px;justify-content:space-between;align-items:center}#list span:first-child{flex:1} .pill{font-size:12px;color:#216149}.warn{color:#a94b28}
+#bag{display:flex;gap:7px;flex-wrap:wrap}#bag span{padding:5px 9px;background:#edf2eb;border-radius:5px;font-size:13px}
+footer{margin-top:16px;color:#5e706d;font-size:13px}input{width:100%;accent-color:#23644c}
+@media(max-width:760px){.cards{grid-template-columns:1fr 1fr}.body{grid-template-columns:1fr}.card{padding:12px}section{padding:14px}#list{max-height:300px}}
+</style>
+<main>
+<header><div><div class=eyebrow>MINEAGENT　/　单人生存</div><h1>模型决策与实机轨迹</h1></div><select id=runs aria-label=选择游戏进程></select></header>
+<div class=cards id=stats></div>
+<div class=body>
+<section><div class=row><h2>地面路径</h2><small>北 ↑　橙色方块为营地</small></div>
+<canvas id=map width=1040 height=660 aria-label=玩家水平运动轨迹></canvas>
+<div class=row style="margin-top:10px"><b id=here></b><output id=pos></output></div>
+<input type=range id=slider min=0 value=0 aria-label=查看不同决策的终点><p class=muted id=detail></p>
+</section>
+<section><div class=row><h2>决策与反馈</h2><small>点选查看落点与背包</small></div><div id=list></div></section>
+</div>
+<section style="margin-top:14px"><div class=row><h2 id=inv>阶段背包</h2><small id=vitals></small></div><div id=bag></div></section>
+<footer id=perf></footer><footer>数据来自客户端实际记录。时长包含观察与等待。路径按 X、Z 投影，高度另列。每轮从进入协同模式起算，跨轮不合并计时。地图只展示玩家走过的轨迹。</footer>
+</main>
+<script>
+const logs=/*LOG*/[], $=id=>document.getElementById(id)
+const names={go3:'核对高度并移动',align:'调整站位',ore:'采集铁矿',coal:'采集煤矿',hoe:'制作木锄',seeds:'收集种子',sow:'开垦与播种',bread:'制作面包',harvest:'收割小麦',evade:'避开危险',go:'前往目标',survey:'环视',prepare:'选择营地与制作木镐',wood:'采集原木',build:'搭建庇护所',night:'等待天亮',exit:'开门离开',rest:'短暂休整',mine:'采集石料',return:'返回营地',base:'核实工作台',stonepick:'制作石镐',furnace:'制作熔炉',stair:'开挖台阶',tunnel:'掘进矿道',kiln:'放置熔炉',stove:'核实熔炉',charcoal:'烧木炭',iron:'冶炼铁锭',ironpick:'制作铁镐',boards:'制作木板',sticks:'制作木棍',torches:'制作火把',seal:'封闭入口',light:'布置照明',eat:'进食',pick:'制作木镐',bench:'制作工作台'}
+const results={aligned:'已居中',ore_gathered:'矿物入包',sown:'已播种',harvested:'已收获',seeds_collected:'种子入包',clear:'已远离',arrived:'已到达',tool_ready:'木镐就绪',surveyed:'勘察完成',sheltered:'屋顶与墙体完整',morning:'已天亮',outside:'已出门',wood_collected:'木材入包',stone_gathered:'石料入包',done:'已合成',linked:'已核实',rested:'已休整',excavated:'已掘进',smelted:'已收取',kiln_ready:'已放置',illuminated:'已照明',fed:'已进食'}
+const items={bread:'面包',wheat:'小麦',wooden_hoe:'木锄',crafting_table:'工作台',wooden_pickaxe:'木镐',stone_pickaxe:'石镐',iron_pickaxe:'铁镐',oak_sapling:'橡树树苗',oak_log:'橡木原木',oak_planks:'橡木木板',birch_log:'白桦原木',birch_planks:'白桦木板',cobblestone:'圆石',stick:'木棍',torch:'火把',furnace:'熔炉',coal:'煤炭',charcoal:'木炭',raw_iron:'粗铁',iron_ingot:'铁锭',dirt:'泥土',apple:'苹果',wheat_seeds:'小麦种子',andesite:'安山岩',granite:'花岗岩',diorite:'闪长岩'}
+const fmt=s=>Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒'
+function add(parent,tag,txt,cls=''){let e=document.createElement(tag);e.textContent=txt;e.className=cls;parent.append(e);return e}
+let log,rows
+logs.forEach((r,i)=>{let o=add($('runs'),'option','第 '+(logs.length-i)+' 轮　·　'+r.start+' → '+r.end+' 刻');o.value=i})
+function select(i){
+ log=logs[i];rows=[{end:0,pos:log.points[0].slice(1),skill:'进入协同',bag:log.initial,clock:log.start},...log.orders]
+ $('stats').replaceChildren();$('list').replaceChildren()
+ const dt=log.end-log.start
+ for(const [key,val,hint] of [['世界时间',dt.toLocaleString()+' 刻',dt>=24000?'已连续度过完整昼夜':fmt(log.elapsed/1000)],['移动路径',log.meters+' 格',log.jumps+' 次起跳'],['最低生命',log.hp+' / 20','最低饱食度 '+log.food+' / 20'],['协同目标',log.orders.length+' 项',log.status==='running'?'记录截至采样时':'已结束 · '+log.status]]){
+ let box=add($('stats'),'div','','card');add(box,'small',key);add(box,'b',val,'mono');add(box,'small',hint)}
+ rows.forEach((r,k)=>{let b=add($('list'),'button','');add(b,'span',String(k).padStart(2,'0')+'　'+(names[r.skill]||r.skill));add(b,'span',results[r.result]||r.result||'开始',r.result&&!results[r.result]?'pill warn':'pill');b.onclick=()=>show(k)})
+ $('slider').max=rows.length-1
+ $('perf').textContent='客户端刻间隔 P95　'+(log.time95??'—')+' ms　　 渲染帧间隔 P95　'+(log.frame95??'—')+' ms　　 本地控制器耗时 P95　'+(log.cpu95??'—')+' ms　　 脱困次数　'+(log.recoveries??'—')
+ show(rows.length-1)
+}
+function show(k){
+ let r=rows[k];$('slider').value=k
+ ;[...$('list').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)))
+ $('here').textContent=names[r.skill]||r.skill;$('pos').textContent='X '+r.pos[0]+'   Y '+r.pos[1]+'   Z '+r.pos[2]
+ $('detail').textContent='世界时间 '+(r.clock??log.start+r.end)+' 刻　·　进入协同后 '+fmt(r.end/20)
+ $('inv').textContent='阶段背包　/　'+k
+ $('vitals').textContent=r.hp===undefined?'':'生命 '+r.hp+'　饱食度 '+r.food
+ $('bag').replaceChildren()
+ let bag=r.bag||(k===rows.length-1?log.bag:null)
+ if(!bag)add($('bag'),'small','本次没有独立的背包快照')
+ else if(!Object.keys(bag).length)add($('bag'),'small','空背包')
+ else for(const [key,n] of Object.entries(bag))add($('bag'),'span',(items[key]||key)+' × '+n)
+ const c=$('map').getContext('2d'),p=log.points,xx=p.map(a=>a[1]),zz=p.map(a=>a[3])
+ if(log.camp){xx.push(log.camp.x+.5);zz.push(log.camp.z+.5)}
+ const min=Math.min(...xx),top=Math.min(...zz),dx=Math.max(...xx)-min,dz=Math.max(...zz)-top,s=Math.min(900/Math.max(4,dx),512/Math.max(4,dz))
+ const x=a=>(a-min-dx/2)*s+520,y=a=>(a-top-dz/2)*s+330
+ c.clearRect(0,0,1040,660);c.lineJoin=c.lineCap='round'
+ const step=s>40?1:s>12?5:s>6?10:25
+ c.lineWidth=1;c.strokeStyle='#dce6dd';c.beginPath()
+ for(let i=Math.floor(min/step)*step-50;i<min+dx+60;i+=step){c.moveTo(x(i),0);c.lineTo(x(i),660)}
+ for(let i=Math.floor(top/step)*step-50;i<top+dz+60;i+=step){c.moveTo(0,y(i));c.lineTo(1040,y(i))}c.stroke()
+ for(const [until,color,lw] of [[Infinity,'#c4d5cc',6],[r.end,'#247457',8]]){
+ c.beginPath();c.lineWidth=lw;c.strokeStyle=color;for(const [t,a,h,b] of p){if(t>until)break;c.lineTo(x(a),y(b))}c.stroke()}
+ if(log.camp){c.fillStyle='#dd803c';c.fillRect(x(log.camp.x+.5)-11,y(log.camp.z+.5)-11,22,22)}
+ c.beginPath();c.arc(x(r.pos[0]),y(r.pos[2]),14,0,7);c.fillStyle='#092e21';c.fill();c.strokeStyle='white';c.lineWidth=4;c.stroke()
+ c.fillStyle='#435f54';c.font="23px sans-serif";c.fillText('网格间隔 '+step+' 格',24,36)
+}
+$('runs').onchange=e=>select(+e.target.value);$('slider').oninput=e=>show(+e.target.value)
+select(0)
+</script></html>

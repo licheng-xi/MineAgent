@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MineAgent · 实机轨迹</title>
+<style>body{background:#101c20;color:#d5e6da;font:16px/1.6 "Microsoft YaHei",sans-serif;margin:auto;max-width:880px;padding:4vw}h1{letter-spacing:-1px;margin:0 0 24px}select{padding:9px;background:#20353a;color:white;border:1px solid #48635c;border-radius:7px;font:inherit}#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:24px 0}b{display:block;font:600 25px/1.6 Consolas;color:#d5f17b}canvas{width:100%;background:#19292d;border-radius:12px}input{width:100%;accent-color:#d5f17b}#notes,small{color:#a1b9b9}#cursor{font-variant-numeric:tabular-nums}small{letter-spacing:2px}</style>
+<small>MINEAGENT　/　JAVA 26.3　·　单人生存实测</small><h1>移动与任务轨迹</h1><select id="pick" aria-label="切换测试"></select><div id="stats"></div><canvas id="map" width="1460" height="670"></canvas>
+<input id="time" type="range" min="0" aria-label="查看沿途位置"><div id="cursor"></div><p id="notes"></p>
+<p>拖动滑块查看角色位置。蓝色起点，黄绿色为所选时刻，橘色标出脱困。坐标以每轮起点为原点，右为 X 正向，下为 Z 正向。距离只计水平移动。连续 4 个游戏刻每刻移动不足 0.022 格记一次停顿，包含合成、观察和等待。</p>
+<script>
+const runs=/*TRACKS*/[],get=id=>document.getElementById(id),pick=get('pick'),bar=get('time'),c=get('map').getContext('2d');
+runs.forEach((r,i)=>pick.add(new Option((i+1)+'　'+r.label+'　·　'+r.info.state,i)));
+function plot(){
+ const r=runs[pick.selectedIndex],a=r.points,s=r.info;
+ const v=[['耗时 / 秒',+(s.elapsedMs/1000).toFixed(2)],['行程 / 格',s.meters],['净位移 / 格',s.net],['起跳',s.jumps],['停顿',s.pauses],['脱困',s.recoveries]];
+ get('stats').innerHTML=v.map(([t,x])=>'<div>'+t+'<b>'+x+'</b></div>').join('');
+ bar.max=a.length-1;
+ const l=Math.min(...a.map(p=>p[1])),u=Math.max(...a.map(p=>p[1])),b=Math.min(...a.map(p=>p[2])),d=Math.max(...a.map(p=>p[2])),k=Math.min(1350/Math.max(1,u-l),565/Math.max(1,d-b));
+ const x=p=>730+(p[1]-(l+u)/2)*k,y=p=>335+(p[2]-(b+d)/2)*k;
+ c.clearRect(0,0,1460,670);c.lineWidth=1;c.strokeStyle='#233e41';c.beginPath();
+ for(let i=0;i<1460;i+=55){c.moveTo(i,0);c.lineTo(i,670);c.moveTo(0,i);c.lineTo(1460,i)}c.stroke();
+ function dot(p,color,radius){c.beginPath();c.arc(x(p),y(p),radius,0,7);c.fillStyle=color;c.fill()}
+ function draw(end,col){c.beginPath();c.lineWidth=5;c.lineJoin='round';c.strokeStyle=col;a.slice(0,end).forEach(p=>c.lineTo(x(p),y(p)));c.stroke()}
+ draw(a.length,'#557475');draw(+bar.value+1,'#b6d86a');
+ a.forEach((p,i)=>{if(i&&p[6]>a[i-1][6])dot(p,'#ff9266',8)});
+ const p=a[bar.value];dot(a[0],'#71c1ff',12);dot(p,'#e6fd9b',12);
+ get('cursor').textContent=p[0].toFixed(1)+' 秒　·　横向偏移 ('+p[1]+', '+p[2]+')　·　高度 '+p[3]+'　·　累计 '+p[4]+' 格　·　'+p[8];
+ get('notes').textContent='第 95 百分位　帧间隔 '+s.frameP95+' ms　/　游戏刻间隔 '+s.tickP95+' ms　/　控制逻辑耗时 '+s.cpuP95+' ms。结束时生命 '+s.hp+'，饥饿值 '+s.food+'。';
+}
+bar.oninput=plot;pick.onchange=()=>{bar.max=runs[pick.selectedIndex].points.length-1;bar.value=bar.max;plot()};if(runs.length)pick.onchange()
+</script></html>

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id":"mineagent",
+  "version":"0.2.3",
+  "name":"MineAgent",
+  "environment":"client",
+  "description":"单人生存 · End 模型协同，Home 生存一天，F9 百格，F10 探索，F12 采木，F8 停止",
+  "entrypoints":{"client":["local.mineagent.MineAgent"]},
+  "mixins":["mineagent.mixins.json"],
+  "depends":{"fabricloader":">=0.20.1","fabric-lifecycle-events-v1":"*","minecraft":"26.3","java":">=25"}
+}
